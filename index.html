@@ -1,1 +1,642 @@
-__INDEX__
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Журнал диалогов — просмотрщик CSV-выгрузок</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f2ed; --panel:#ffffff; --ink:#23222b; --ink2:#6d6a78; --ink3:#a3a0ae;
+  --line:#e7e4dc; --accent:#5a55d2; --accent2:#8b5cf6; --accent-soft:#efedfb;
+  --user-bub:#5a55d2; --radius:14px; --shadow:0 1px 2px rgba(30,27,75,.06),0 8px 24px -12px rgba(30,27,75,.12);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{font-family:'Inter',-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55;overflow:hidden}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:#cfccc2;border-radius:8px;border:2px solid var(--bg)}
+::-webkit-scrollbar-thumb:hover{background:#b8b4a8}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- шапка ---------- */
+header{height:64px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:18px;padding:0 24px;flex:none}
+.logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:flex;align-items:center;justify-content:center;color:#fff;flex:none;box-shadow:0 4px 12px -4px rgba(99,102,241,.5)}
+.logo svg{width:20px;height:20px}
+header h1{font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+header .sub{font-size:12.5px;color:var(--ink2);white-space:nowrap}
+.stats{margin-left:auto;display:flex;gap:10px}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 14px;text-align:center;min-width:86px}
+.stat b{display:block;font-size:16px;font-weight:700;color:var(--accent);line-height:1.2}
+.stat span{font-size:11px;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em}
+
+/* ---------- каркас ---------- */
+main{display:flex;height:calc(100% - 64px)}
+aside{width:380px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#chat{flex:1;overflow-y:auto;min-width:0}
+
+/* ---------- панель поиска ---------- */
+.tools{padding:14px 16px 10px;border-bottom:1px solid var(--line);flex:none}
+.search{position:relative}
+.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--ink3);pointer-events:none}
+.search input{width:100%;padding:10px 34px 10px 36px;border:1.5px solid var(--line);border-radius:11px;font-size:14px;background:#fbfaf7;color:var(--ink);outline:none;transition:.15s}
+.search input:focus{border-color:var(--accent);background:#fff;box-shadow:0 0 0 3px var(--accent-soft)}
+.search .clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:none;background:transparent;color:var(--ink3);cursor:pointer;border-radius:6px;font-size:15px;line-height:1;display:none}
+.search .clear:hover{background:var(--bg);color:var(--ink)}
+.tabs{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;margin-top:10px}
+.tabs button{flex:1;border:none;background:transparent;padding:6px 4px;font-size:12.5px;font-weight:600;color:var(--ink2);border-radius:8px;cursor:pointer;transition:.15s;font-family:inherit}
+.tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+/* ---------- список диалогов ---------- */
+#list{flex:1;overflow-y:auto;padding:10px 10px 20px}
+.uhead{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer;user-select:none;margin-top:6px}
+.uhead:hover{background:var(--bg)}
+.uhead .av{flex:none}
+.uhead .nm{font-weight:650;font-size:13.5px}
+.uhead .ct{margin-left:auto;font-size:11.5px;color:var(--ink2);background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:2px 9px;flex:none}
+.uhead .chev{color:var(--ink3);transition:transform .2s;flex:none}
+.uhead.closed .chev{transform:rotate(-90deg)}
+.ugroup{padding-left:8px;border-left:2px solid var(--line);margin-left:19px}
+.card{display:block;width:100%;text-align:left;background:transparent;border:none;border-radius:12px;padding:11px 12px;cursor:pointer;transition:background .12s;font-family:inherit}
+.card:hover{background:#f6f4f8}
+.card.on{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px #d9d5f3}
+.card .t{font-size:13.5px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .m{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--ink2)}
+.card .m .av{width:20px;height:20px;font-size:9.5px}
+.card .m .dot{opacity:.5}
+.card .nmsg{margin-left:auto;background:var(--bg);border:1px solid var(--line);padding:1px 8px;border-radius:20px;font-size:11px;flex:none}
+.card.on .nmsg{background:#fff}
+.av{border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;width:30px;height:30px;flex:none;letter-spacing:.02em}
+.empty{padding:40px 24px;text-align:center;color:var(--ink3);font-size:13.5px}
+
+/* ---------- чат ---------- */
+.thread{max-width:860px;margin:0 auto;padding:28px 32px 60px}
+.chead{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 78%,transparent);padding:6px 0 18px;margin-bottom:6px}
+.chead h2{font-size:20px;font-weight:750;letter-spacing:-.015em;line-height:1.3}
+.chead .meta{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:4px 12px 4px 5px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;transition:.15s}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chip.plain{cursor:default}
+.chip.plain:hover{border-color:var(--line);color:var(--ink)}
+.msg{display:flex;gap:12px;margin:22px 0}
+.msg .av{width:34px;height:34px;font-size:12px;margin-top:2px}
+.msg.who-user{flex-direction:row-reverse}
+.bubble{max-width:78%;min-width:0}
+.who-user .bubble{background:linear-gradient(135deg,#6366f1,#7c6ae8);color:#fff;border-radius:16px 16px 4px 16px;padding:11px 16px;box-shadow:0 6px 18px -8px rgba(99,102,241,.55);white-space:pre-wrap;word-wrap:break-word}
+.who-bot .bubble{background:var(--panel);border:1px solid var(--line);border-radius:4px 16px 16px 16px;padding:14px 20px;box-shadow:var(--shadow)}
+.who-bot .av{background:linear-gradient(135deg,#6366f1,#8b5cf6)}
+.bubble .time{display:block;margin-top:7px;font-size:11px;opacity:.65}
+.who-user .bubble .time{text-align:right}
+
+/* типографика ответов */
+.md>*:first-child{margin-top:0}.md>*:last-child{margin-bottom:0}
+.md p{margin:9px 0}
+.md h1,.md h2,.md h3,.md h4{font-size:15.5px;font-weight:700;margin:18px 0 8px;color:var(--ink);letter-spacing:-.01em}
+.md h3::before{content:"";display:inline-block;width:8px;height:8px;border-radius:3px;background:linear-gradient(135deg,#6366f1,#8b5cf6);margin-right:8px;vertical-align:1px}
+.md ul,.md ol{margin:9px 0;padding-left:22px}
+.md li{margin:5px 0;padding-left:2px}
+.md li::marker{color:var(--accent);font-weight:600}
+.md strong{color:#17161f;font-weight:650}
+.md a{color:var(--accent);text-decoration:none;border-bottom:1px solid #c9c6ee}
+.md a:hover{border-bottom-color:var(--accent)}
+.md table{border-collapse:collapse;width:100%;margin:14px 0;font-size:13.5px;display:block;overflow-x:auto}
+.md th{background:var(--accent-soft);font-weight:650;text-align:left}
+.md th,.md td{border:1px solid var(--line);padding:8px 12px;vertical-align:top}
+.md tr:nth-child(even) td{background:#faf9f6}
+.md blockquote{border-left:3px solid var(--accent2);margin:10px 0;padding:4px 14px;color:var(--ink2);background:#faf9ff;border-radius:0 8px 8px 0}
+.md code{background:#f0efe9;padding:1px 6px;border-radius:6px;font-size:13px}
+.md hr{border:none;border-top:1px solid var(--line);margin:14px 0}
+
+/* ---------- заглушка ---------- */
+#placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:40px;color:var(--ink2)}
+#placeholder .big{width:88px;height:88px;border-radius:26px;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:24px;box-shadow:0 16px 40px -12px rgba(99,102,241,.5)}
+#placeholder h2{color:var(--ink);font-size:22px;font-weight:750;margin-bottom:8px;letter-spacing:-.02em}
+#placeholder p{max-width:420px;font-size:14px}
+.topusers{margin-top:26px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:520px}
+
+.back{display:none}
+@media(max-width:900px){
+  aside{position:fixed;inset:64px 0 0 0;width:100%;z-index:20;transition:transform .25s}
+  aside.hidden{transform:translateX(-105%)}
+  .back{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--ink2);cursor:pointer;margin-bottom:12px;font-family:inherit}
+  .stats{display:none}
+  .bubble{max-width:92%}
+  .thread{padding:20px 16px 60px}
+}
+
+/* ---------- загрузка CSV ---------- */
+.upbtn{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--panel);border-radius:11px;padding:9px 16px;font-size:13.5px;font-weight:650;color:var(--ink);cursor:pointer;font-family:inherit;transition:.15s;white-space:nowrap;flex:none}
+.upbtn:hover{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.upbtn svg{width:16px;height:16px}
+#dropzone{position:fixed;inset:0;z-index:100;background:rgba(90,85,210,.16);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;pointer-events:none}
+#dropzone.show{display:flex}
+#dropzone .box{background:#fff;border:2.5px dashed var(--accent);border-radius:22px;padding:46px 60px;text-align:center;box-shadow:0 24px 60px -20px rgba(30,27,75,.35)}
+#dropzone .box b{display:block;font-size:19px;font-weight:750;margin-top:14px;letter-spacing:-.01em}
+#dropzone .box span{color:var(--ink2);font-size:13.5px}
+#dropzone .box svg{width:44px;height:44px;color:var(--accent);margin:0 auto}
+#filechip{display:none;align-items:center;gap:8px;margin-top:10px;background:var(--accent-soft);border:1px solid #d9d5f3;border-radius:10px;padding:7px 8px 7px 12px;font-size:12.5px;font-weight:600}
+#filechip.show{display:flex}
+#filechip svg{width:14px;height:14px;color:var(--accent);flex:none}
+#filechip .fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+#filechip button{border:none;background:transparent;color:var(--ink2);cursor:pointer;font-size:13px;border-radius:6px;padding:2px 7px;font-family:inherit;flex:none}
+#filechip button:hover{background:#fff;color:var(--ink)}
+#toasts{position:fixed;right:22px;bottom:22px;z-index:200;display:flex;flex-direction:column;gap:10px}
+.toast{background:#23222b;color:#fff;border-radius:12px;padding:12px 18px;font-size:13.5px;font-weight:550;box-shadow:0 12px 32px -8px rgba(0,0,0,.35);display:flex;align-items:center;gap:10px;animation:tin .25s ease;max-width:min(430px,80vw)}
+.toast.err{background:#b3382e}
+.toast svg{width:17px;height:17px;flex:none}
+@keyframes tin{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+.toast.out{transition:.3s;opacity:0;transform:translateY(8px)}
+@media(max-width:900px){ .upbtn{padding:9px 11px} .upbtn .txt{display:none} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+  </div>
+  <div>
+    <h1>Журнал диалогов</h1>
+    <div class="sub" id="subtitle">Локальный просмотрщик диалогов · данные не покидают браузер</div>
+  </div>
+  <div style="flex:1"></div>
+  <div class="stats" id="stats" style="display:none">
+    <div class="stat"><b id="stD">–</b><span>диалогов</span></div>
+    <div class="stat"><b id="stU">–</b><span>пользователей</span></div>
+    <div class="stat"><b id="stM">–</b><span>сообщений</span></div>
+  </div>
+  <button class="upbtn" id="upbtn" title="Открыть другой CSV-файл с выгрузкой">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5l5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+    <span class="txt">Загрузить CSV</span>
+  </button>
+  <input type="file" id="fileinp" accept=".csv,text/csv" hidden>
+</header>
+
+<main>
+  <aside>
+    <div class="tools">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="q" type="text" placeholder="Поиск по темам, вопросам и ответам…" autocomplete="off">
+        <button class="clear" title="Очистить">✕</button>
+      </div>
+      <div class="tabs">
+        <button data-m="all" class="on">Все диалоги</button>
+        <button data-m="byUser">По пользователям</button>
+      </div>
+<div id="filechip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        <span class="fn"></span>
+        <button id="chipreset" title="Вернуть исходные данные">✕</button>
+      </div>
+      <div id="found" style="font-size:12px;color:var(--ink3);margin-top:8px;padding-left:2px"></div>
+    </div>
+    <div id="list"></div>
+  </aside>
+
+  <section id="chat">
+    <div id="placeholder">
+      <div class="big">
+        <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 12.5h5"/></svg>
+      </div>
+      <h2>Перетащите CSV-файл на страницу</h2>
+      <p>Экспорт трейсов (Langfuse и подобные) превратится в удобный журнал: диалоги будут разбиты по пользователям, снабжены темами и очищены от разметки. Файл обрабатывается прямо в браузере и никуда не отправляется. Или нажмите «Загрузить CSV» в правом верхнем углу.</p>
+      <div class="topusers" id="topusers"></div>
+    </div>
+  </section>
+</main>
+
+<div id="dropzone"><div class="box">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5l5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+  <b>Отпустите CSV-файл</b>
+  <span>Диалоги откроются сразу — файл никуда не отправляется</span>
+</div></div>
+<div id="toasts"></div>
+
+<script>
+const DATA = {"generated":"","stats":{"dialogs":0,"users":0,"messages":0},"sessions":[]};
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const stripTags = h => { const d=document.createElement('div'); d.innerHTML=h; return d.textContent||''; };
+
+/* палитра аватаров */
+const PALETTE = ['#5a55d2','#0e9f8a','#d2687f','#c77b2d','#4a86c8','#7c9a3e','#9a5bb5','#b5543f','#3f9a4f','#c04f9e'];
+const colorFor = id => { let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))>>>0; return PALETTE[h%PALETTE.length]; };
+const av = (u,cls='') => `<span class="av ${cls}" style="background:${colorFor(u)}"><svg viewBox="0 0 24 24" width="55%" height="55%" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.5-3.6 4.2-5.5 7.5-5.5s6 1.9 7.5 5.5"/></svg></span>`;
+const botAv = () => `<span class="av"><svg viewBox="0 0 24 24" width="58%" height="58%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg></span>`;
+
+const MONTHS = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const dObj = iso => new Date(iso);
+const fmtTime = iso => dObj(iso).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+const fmtDate = iso => { const d=dObj(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+const plural = (n,one,few,many) => { const m=n%10,h=n%100; if(m===1&&h!==11)return one; if(m>=2&&m<=4&&(h<10||h>=20))return few; return many; };
+
+/* поисковый индекс */
+DATA.sessions.forEach(s=>{
+  s._search = (s.topic+' '+s.user+' '+s.messages.map(m=>m.q+' '+stripTags(m.a_html)).join(' ')).toLowerCase();
+});
+
+const state = { mode:'all', query:'', sel:null, open:new Set() };
+
+function filtered(){
+  const q = state.query.trim().toLowerCase();
+  if(!q) return DATA.sessions;
+  return DATA.sessions.filter(s=>s._search.includes(q));
+}
+
+function cardHtml(s){
+  return `<button class="card ${state.sel===s.id?'on':''}" data-id="${s.id}">
+    <div class="t">${esc(s.topic)}</div>
+    <div class="m">${av(s.user)}<span>ID ${esc(s.user)}</span><span class="dot">·</span><span>${fmtTime(s.start)}</span>
+    <span class="nmsg">${s.count} ${plural(s.count,'сообщение','сообщения','сообщений')}</span></div>
+  </button>`;
+}
+
+function renderList(){
+  const list = $('#list');
+  const items = filtered();
+  $('#found').textContent = state.query ? `Найдено: ${items.length}` : '';
+  if(!items.length){ list.innerHTML = state.query ? `<div class="empty">Ничего не найдено.<br>Попробуйте изменить запрос.</div>` : `<div class="empty">Здесь появятся диалоги.<br>Загрузите CSV-файл с выгрузкой.</div>`; return; }
+
+  if(state.mode==='all'){
+    list.innerHTML = items.map(cardHtml).join('');
+  } else {
+    const groups = new Map();
+    items.forEach(s=>{ if(!groups.has(s.user)) groups.set(s.user,[]); groups.get(s.user).push(s); });
+    const users = [...groups.entries()].sort((a,b)=>b[1].length-a[1].length || b[1][0].start.localeCompare(a[1][0].start));
+    let auto = 0;
+    list.innerHTML = users.map(([u,ss])=>{
+      const isOpen = state.query ? true : (state.open.has(u) || (state.open.size===0 && auto++<3));
+      const tot = ss.reduce((a,s)=>a+s.count,0);
+      return `<div class="ug">
+        <div class="uhead ${isOpen?'':'closed'}" data-u="${esc(u)}">
+          ${av(u)}<span class="nm">ID ${esc(u)}</span>
+          <span class="ct">${ss.length} ${plural(ss.length,'диалог','диалога','диалогов')} · ${tot} сообщ.</span>
+          <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="ugroup" style="${isOpen?'':'display:none'}">${ss.map(cardHtml).join('')}</div>
+      </div>`;
+    }).join('');
+  }
+}
+
+function renderChat(id){
+  const s = DATA.sessions.find(x=>x.id===id);
+  if(!s) return;
+  state.sel = id;
+  document.querySelectorAll('.card.on').forEach(c=>c.classList.remove('on'));
+  const c = document.querySelector(`.card[data-id="${id}"]`); if(c) c.classList.add('on');
+
+  const msgs = s.messages.map(m=>`
+    <div class="msg who-user"><div class="bubble">${esc(m.q)}<span class="time">${fmtTime(m.time)}</span></div>${av(s.user)}</div>
+    <div class="msg who-bot">${botAv()}<div class="bubble"><div class="md">${m.a_html}</div></div></div>
+  `).join('');
+
+  $('#chat').innerHTML = `<div class="thread">
+    <button class="back" onclick="toggleAside(true)">← Список диалогов</button>
+    <div class="chead">
+      <h2>${esc(s.topic)}</h2>
+      <div class="meta">
+        <span class="chip" onclick="filterUser('${esc(s.user)}')" title="Показать все диалоги пользователя">${av(s.user)} ID ${esc(s.user)}</span>
+        <span class="chip plain">📅 ${fmtDate(s.start)}, ${fmtTime(s.start)}${s.count>1?' – '+fmtTime(s.end):''}</span>
+        <span class="chip plain">💬 ${s.count} ${plural(s.count,'сообщение','сообщения','сообщений')}</span>
+      </div>
+    </div>
+    ${msgs}
+  </div>`;
+  $('#chat').scrollTop = 0;
+  toggleAside(false);
+}
+
+function filterUser(u){
+  state.mode='byUser'; state.query=''; $('#q').value=''; $('.clear').style.display='none';
+  state.open.add(u);
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on', b.dataset.m==='byUser'));
+  renderList();
+}
+
+function toggleAside(show){
+  const a = document.querySelector('aside');
+  if(show===undefined) a.classList.toggle('hidden');
+  else a.classList.toggle('hidden', !show);
+}
+
+/* события */
+$('#list').addEventListener('click', e=>{
+  const card = e.target.closest('.card');
+  if(card){ renderChat(card.dataset.id); return; }
+  const head = e.target.closest('.uhead');
+  if(head){
+    const u = head.dataset.u, g = head.nextElementSibling;
+    const closed = head.classList.toggle('closed');
+    g.style.display = closed ? 'none' : '';
+    closed ? state.open.delete(u) : state.open.add(u);
+  }
+});
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click', ()=>{
+  state.mode = b.dataset.m;
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on', x===b));
+  renderList();
+}));
+$('#q').addEventListener('input', e=>{
+  state.query = e.target.value;
+  $('.clear').style.display = state.query ? 'block':'none';
+  renderList();
+});
+$('.clear').addEventListener('click', ()=>{ $('#q').value=''; state.query=''; $('.clear').style.display='none'; renderList(); $('#q').focus(); });
+
+/* статистика в шапке */
+$('#stD').textContent = DATA.stats.dialogs;
+$('#stU').textContent = DATA.stats.users;
+$('#stM').textContent = DATA.stats.messages;
+
+/* заглушка: топ пользователей */
+const cnt = {};
+DATA.sessions.forEach(s=>cnt[s.user]=(cnt[s.user]||0)+1);
+const topU = Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,6);
+$('#topusers').innerHTML = topU.map(([u,n])=>`<span class="chip" onclick="filterUser('${esc(u)}')">${av(u)} ID ${esc(u)} · ${n}</span>`).join('');
+
+renderList();
+</script>
+
+<script>
+/* ============ загрузка CSV без сервера: всё обрабатывается в браузере ============ */
+
+
+
+/* RFC-4180 парсер: кавычки, экранирование "", переносы строк внутри полей */
+function parseCSV(text){
+  const rows=[]; let row=[], field='', inQ=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(inQ){
+      if(c==='"'){
+        if(text[i+1]==='"'){ field+='"'; i++; }
+        else inQ=false;
+      } else field+=c;
+    } else {
+      if(c==='"') inQ=true;
+      else if(c===','){ row.push(field); field=''; }
+      else if(c==='\n'){ row.push(field); rows.push(row); row=[]; field=''; }
+      else if(c!=='\r') field+=c;
+    }
+  }
+  if(field.length || row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+
+function cleanField(v){
+  v=(v||'').trim();
+  if(v.startsWith('"') && v.endsWith('"') && v.length>=2) v=v.slice(1,-1);
+  return v.trim();
+}
+
+/* вопрос пользователя из поля input (экранированный JSON) */
+function extractUserText(raw){
+  const cands=[raw, raw.replace(/\\"/g,'"').replace(/\\\\/g,'\\')];
+  for(const c of cands){
+    try{
+      const d=JSON.parse(c);
+      if(d && typeof d==='object' && 'text' in d) return String(d.text||'').replace(/\\n/g,'\n');
+    }catch(e){}
+  }
+  return raw;
+}
+
+const unescapeText = s => s.replace(/\\n/g,'\n').replace(/\\t/g,'\t').replace(/\\"/g,'"');
+
+function makeTopic(first){
+  let t = first.replace(/\s+/g,' ').trim().replace(/^[«»"'\s]+|[«»"'\s]+$/g,'');
+  if(t.length>75){
+    let cut=t.slice(0,75);
+    const sp=cut.lastIndexOf(' ');
+    if(sp>40) cut=cut.slice(0,sp);
+    t=cut.replace(/[,.;:…]+$/,'')+'…';
+  }
+  return t ? t[0].toUpperCase()+t.slice(1) : t;
+}
+
+/* ---------- мини-markdown -> чистый HTML ---------- */
+function mdInline(t){
+  let s=esc(t);
+  s=s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+  s=s.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+  s=s.replace(/__([^_]+)__/g,'<strong>$1</strong>');
+  s=s.replace(/`([^`\n]+)`/g,'<code>$1</code>');
+  s=s.replace(/\*([^*\n]+)\*/g,'<em>$1</em>');
+  return s;
+}
+
+function mdList(block){
+  const out=[]; const stack=[]; let liOpen=false;
+  const closeLi=()=>{ if(liOpen){ out.push('</li>'); liOpen=false; } };
+  for(const raw of block.split('\n')){
+    const m=raw.match(/^(\s*)(?:([*\-•])|(\d+)[.)])\s+(.*)$/);
+    if(!m){ if(stack.length && raw.trim()) out.push(' '+mdInline(raw.trim())); continue; }
+    const indent=m[1].length, tag=m[2]?'ul':'ol';
+    if(!stack.length){ stack.push({indent,tag}); out.push('<'+tag+'>'); }
+    else if(indent>stack[stack.length-1].indent){ stack.push({indent,tag}); out.push('<'+tag+'>'); }
+    else{
+      while(stack.length && indent<stack[stack.length-1].indent){ closeLi(); out.push('</'+stack.pop().tag+'>'); }
+      if(!stack.length){ stack.push({indent,tag}); out.push('<'+tag+'>'); }
+      else if(indent===stack[stack.length-1].indent && tag!==stack[stack.length-1].tag){
+        closeLi(); out.push('</'+stack.pop().tag+'>'); stack.push({indent,tag}); out.push('<'+tag+'>');
+      } else closeLi();
+    }
+    out.push('<li>'+mdInline(m[4])); liOpen=true;
+  }
+  while(stack.length){ closeLi(); out.push('</'+stack.pop().tag+'>'); }
+  return out.join('');
+}
+
+function mdTable(lines){
+  const splitRow=l=>l.replace(/^\|/,'').replace(/\|$/,'').split('|').map(c=>c.trim());
+  const head=splitRow(lines[0]);
+  let html='<table><thead><tr>'+head.map(c=>'<th>'+mdInline(c)+'</th>').join('')+'</tr></thead><tbody>';
+  for(let i=2;i<lines.length;i++){
+    if(!lines[i].trim()) continue;
+    html+='<tr>'+splitRow(lines[i]).map(c=>'<td>'+mdInline(c)+'</td>').join('')+'</tr>';
+  }
+  return html+'</tbody></table>';
+}
+
+function mdToHtml(src){
+  if(!src || !src.trim()) return '';
+  const lines=src.replace(/\r/g,'').split('\n');
+  const out=[]; let i=0;
+  while(i<lines.length){
+    const line=lines[i];
+    if(!line.trim()){ i++; continue; }
+    let m;
+    if((m=line.match(/^(#{1,6})\s+(.*)$/))){                       // заголовок
+      out.push('<h'+Math.min(m[1].length+2,6)+'>'+mdInline(m[2])+'</h'+Math.min(m[1].length+2,6)+'>');
+      i++;
+    } else if(/^\s*([-*_]\s*){3,}$/.test(line)){                    // hr
+      out.push('<hr>'); i++;
+    } else if(line.trimStart().startsWith('>')){                    // цитата
+      const b=[]; while(i<lines.length && lines[i].trimStart().startsWith('>')){ b.push(lines[i].replace(/^\s*>\s?/,'')); i++; }
+      out.push('<blockquote>'+b.map(mdInline).join('<br>')+'</blockquote>');
+    } else if(line.trimStart().startsWith('|') && i+1<lines.length && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i+1]) && lines[i+1].includes('-')){  // таблица
+      const b=[]; while(i<lines.length && lines[i].trimStart().startsWith('|')){ b.push(lines[i]); i++; }
+      out.push(mdTable(b));
+    } else if(/^\s*(?:[*\-•]|\d+[.)])\s+/.test(line)){              // список
+      const b=[]; let blank=0;
+      while(i<lines.length){
+        const l=lines[i];
+        if(!l.trim()){ blank++; if(blank>=1){ // заглянем: продолжение ли списка
+          let j=i+1; if(j<lines.length && /^\s+(?:[*\-•]|\d+[.)]|\S)/.test(lines[j]) && /^\s{2,}/.test(lines[j])){ i++; continue; }
+          i++; break; } i++; continue; }
+        blank=0;
+        if(/^\s*(?:[*\-•]|\d+[.)])\s+/.test(l) || /^\s{2,}\S/.test(l)){ b.push(l); i++; }
+        else break;
+      }
+      out.push(mdList(b.join('\n')));
+    } else {                                                        // абзац
+      const b=[]; while(i<lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*(?:[*\-•]|\d+[.)])\s|\s*>|\s*\|)/.test(lines[i])){ b.push(lines[i]); i++; }
+      out.push('<p>'+b.map(mdInline).join('<br>')+'</p>');
+    }
+  }
+  return out.join('\n');
+}
+
+/* ---------- сборка данных из строк CSV ---------- */
+function buildData(rows){
+  const header=rows[0].map(cleanField);
+  const idx={};
+  ['timestamp','userId','sessionId','input','output','environment'].forEach(k=>{ idx[k]=header.indexOf(k); });
+  const missing=['timestamp','userId','sessionId','input','output'].filter(k=>idx[k]<0);
+  if(missing.length) throw new Error('В файле нет колонок: '+missing.join(', '));
+
+  const bySess=new Map();
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r];
+    if(row.length<3) continue;
+    const ts=cleanField(row[idx.timestamp]), sid=cleanField(row[idx.sessionId]);
+    if(!ts || !sid) continue;
+    const q=extractUserText(cleanField(row[idx.input]));
+    const a=unescapeText(cleanField(row[idx.output]));
+    if(!bySess.has(sid)) bySess.set(sid,[]);
+    bySess.get(sid).push({time:ts, user:cleanField(row[idx.userId]), q, a,
+      env: idx.environment>=0 ? cleanField(row[idx.environment]) : ''});
+  }
+  const sessions=[];
+  for(const [sid,msgs] of bySess){
+    msgs.sort((a,b)=>a.time.localeCompare(b.time));
+    sessions.push({
+      id:sid, user:msgs[0].user, topic:makeTopic(msgs[0].q),
+      start:msgs[0].time, end:msgs[msgs.length-1].time,
+      count:msgs.length, env:msgs[0].env,
+      messages:msgs.map(m=>({time:m.time, q:m.q, a_html:mdToHtml(m.a)}))
+    });
+  }
+  sessions.sort((a,b)=>b.start.localeCompare(a.start));
+  const users=new Set(sessions.map(s=>s.user));
+  return { stats:{dialogs:sessions.length, users:users.size, messages:sessions.reduce((a,s)=>a+s.count,0)}, sessions };
+}
+
+
+const ORIG = { stats: DATA.stats, sessions: DATA.sessions };
+const PLACEHOLDER_HTML = $('#chat').innerHTML;
+
+function toast(msg, ok=true){
+  const t=document.createElement('div');
+  t.className='toast'+(ok?'':' err');
+  const ic = ok
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3v.01"/></svg>';
+  t.innerHTML = ic+'<span>'+esc(msg)+'</span>';
+  $('#toasts').appendChild(t);
+  setTimeout(()=>{ t.classList.add('out'); setTimeout(()=>t.remove(), 350); }, 4200);
+}
+
+function renderTopUsers(){
+  const el=$('#topusers'); if(!el) return;
+  const cnt={}; DATA.sessions.forEach(s=>cnt[s.user]=(cnt[s.user]||0)+1);
+  const topU=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  el.innerHTML=topU.map(([u,n])=>`<span class="chip" onclick="filterUser('${esc(u)}')">${av(u)} ID ${esc(u)} · ${n}</span>`).join('');
+}
+
+function updateSubtitle(){
+  const envs=[...new Set(DATA.sessions.map(s=>s.env).filter(Boolean))];
+  const times=DATA.sessions.map(s=>s.start).sort();
+  let label='Ассистент бухгалтера';
+  if(envs.length) label+=' · '+envs.join(', ');
+  if(times.length){
+    const a=fmtDate(times[0])+' '+dObj(times[0]).getFullYear();
+    const b=fmtDate(times[times.length-1])+' '+dObj(times[times.length-1]).getFullYear();
+    label+=' · '+(a===b?a:a+' — '+b);
+  }
+  $('#subtitle').textContent=label;
+}
+
+function applyData(fileName){
+  DATA.sessions.forEach(s=>{
+    s._search=(s.topic+' '+s.user+' '+s.messages.map(m=>m.q+' '+stripTags(m.a_html)).join(' ')).toLowerCase();
+  });
+  if(DATA.stats.dialogs>0) $('#stats').style.display='flex';
+  $('#stD').textContent=DATA.stats.dialogs;
+  $('#stU').textContent=DATA.stats.users;
+  $('#stM').textContent=DATA.stats.messages;
+  updateSubtitle();
+  state.query=''; $('#q').value=''; $('.search .clear').style.display='none';
+  state.sel=null; state.open=new Set();
+  state.mode='all';
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on', b.dataset.m==='all'));
+  $('#chat').innerHTML=PLACEHOLDER_HTML; renderTopUsers();
+  if(DATA.stats.dialogs>0){
+    const h2=$('#placeholder h2'); if(h2) h2.textContent='Выберите диалог слева';
+    const pp=$('#placeholder p'); if(pp) pp.textContent='Воспользуйтесь поиском, переключите группировку или откройте диалоги самых активных пользователей:';
+  }
+  renderList();
+  const chip=$('#filechip');
+  chip.classList.toggle('show', !!fileName);
+  if(fileName) chip.querySelector('.fn').textContent=fileName;
+  toggleAside(true);
+}
+
+function handleFile(file){
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const rows=parseCSV(String(reader.result));
+      const data=buildData(rows);
+      if(!data.sessions.length) throw new Error('не нашлось ни одного диалога');
+      DATA.stats=data.stats; DATA.sessions=data.sessions;
+      applyData(file.name);
+      toast('Загружен «'+file.name+'»: '+data.stats.dialogs+' '+plural(data.stats.dialogs,'диалог','диалога','диалогов'));
+    }catch(err){
+      toast('Не удалось прочитать файл: '+err.message, false);
+    }
+  };
+  reader.onerror=()=>toast('Ошибка чтения файла', false);
+  reader.readAsText(file,'utf-8');
+}
+
+$('#upbtn').addEventListener('click',()=>$('#fileinp').click());
+$('#fileinp').addEventListener('change',e=>{ handleFile(e.target.files[0]); e.target.value=''; });
+$('#chipreset').addEventListener('click',()=>{
+  DATA.stats=ORIG.stats; DATA.sessions=ORIG.sessions;
+  applyData(null);
+  toast('Возвращены исходные данные');
+});
+
+/* drag & drop на всю страницу */
+let dragDepth=0;
+window.addEventListener('dragenter',e=>{
+  e.preventDefault();
+  if(e.dataTransfer && [...e.dataTransfer.types].includes('Files')){
+    dragDepth++; $('#dropzone').classList.add('show');
+  }
+});
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('dragleave',()=>{ if(--dragDepth<=0){ dragDepth=0; $('#dropzone').classList.remove('show'); } });
+window.addEventListener('drop',e=>{
+  e.preventDefault(); dragDepth=0; $('#dropzone').classList.remove('show');
+  const f=e.dataTransfer.files && e.dataTransfer.files[0];
+  if(f) handleFile(f);
+});
+</script>
+</body>
+</html>
