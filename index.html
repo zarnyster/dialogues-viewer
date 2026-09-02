@@ -79,6 +79,8 @@ aside{width:380px;flex:none;background:var(--panel);border-right:1px solid var(-
 .chip:hover{border-color:var(--accent);color:var(--accent)}
 .chip.plain{cursor:default}
 .chip.plain:hover{border-color:var(--line);color:var(--ink)}
+.chip.share{cursor:pointer;padding-left:12px;font-family:inherit}
+.chip.share:hover{border-color:var(--accent);color:var(--accent)}
 .msg{display:flex;gap:12px;margin:22px 0}
 .msg .av{width:34px;height:34px;font-size:12px;margin-top:2px}
 .msg.who-user{flex-direction:row-reverse}
@@ -303,10 +305,12 @@ function renderChat(id){
         <span class="chip" onclick="filterUser('${esc(s.user)}')" title="Показать все диалоги пользователя">${av(s.user)} ID ${esc(s.user)}</span>
         <span class="chip plain">📅 ${fmtDate(s.start)}, ${fmtTime(s.start)}${s.count>1?' – '+fmtTime(s.end):''}</span>
         <span class="chip plain">💬 ${s.count} ${plural(s.count,'сообщение','сообщения','сообщений')}</span>
+        <button class="chip share" id="sharebtn" title="Скопировать ссылку на этот диалог">🔗 Ссылка на диалог</button>
       </div>
     </div>
     ${msgs}
   </div>`;
+  const sb = $('#sharebtn'); if(sb) sb.onclick = ()=>shareDialog(s);
   $('#chat').scrollTop = 0;
   toggleAside(false);
 }
@@ -327,7 +331,7 @@ function toggleAside(show){
 /* события */
 $('#list').addEventListener('click', e=>{
   const card = e.target.closest('.card');
-  if(card){ renderChat(card.dataset.id); return; }
+  if(card){ if(location.hash) history.replaceState(null,'',location.pathname+location.search); renderChat(card.dataset.id); return; }
   const head = e.target.closest('.uhead');
   if(head){
     const u = head.dataset.u, g = head.nextElementSibling;
@@ -631,6 +635,70 @@ $('#chipreset').addEventListener('click',()=>{
   applyData(null);
   toast('Возвращены исходные данные');
 });
+
+/* ---------- ссылка на диалог: данные зашиты в URL, без сервера ---------- */
+async function compressStr(str){
+  const cs = new CompressionStream('gzip');
+  const stream = new Blob([new TextEncoder().encode(str)]).stream().pipeThrough(cs);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function decompressStr(u8){
+  const ds = new DecompressionStream('gzip');
+  const stream = new Blob([u8]).stream().pipeThrough(ds);
+  return await new Response(stream).text();
+}
+function u8ToB64(u8){
+  let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
+  return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function b64ToU8(b){
+  b=b.replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
+  const s=atob(b), u8=new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++) u8[i]=s.charCodeAt(i);
+  return u8;
+}
+
+async function shareDialog(s){
+  try{
+    if(!window.CompressionStream) throw new Error('браузер не поддерживает сжатие');
+    const payload={t:s.topic, u:s.user, s:s.start, e:s.end,
+      m:s.messages.map(m=>[m.time, m.q, m.a_html])};
+    const enc = u8ToB64(await compressStr(JSON.stringify(payload)));
+    const url = location.origin + location.pathname + '#s=' + enc;
+    history.replaceState(null,'','#s='+enc);
+    try{
+      await navigator.clipboard.writeText(url);
+      toast('Ссылка скопирована в буфер обмена ('+(url.length/1024).toFixed(1)+' КБ)');
+    }catch(e){
+      prompt('Скопируйте ссылку на диалог:', url);
+    }
+  }catch(err){
+    toast('Не удалось создать ссылку: '+err.message, false);
+  }
+}
+
+let sharedOpened = false;
+async function openSharedFromHash(){
+  const h = location.hash;
+  if(!h.startsWith('#s=')) return;
+  try{
+    const d = JSON.parse(await decompressStr(b64ToU8(h.slice(3))));
+    if(!d || !Array.isArray(d.m) || !d.m.length) throw new Error('пустая ссылка');
+    const sess = {id:'shared', user:String(d.u||'—'), topic:String(d.t||'Диалог по ссылке'),
+      start:String(d.s||''), end:String(d.e||d.s||''), count:d.m.length, env:'',
+      messages:d.m.map(a=>({time:String(a[0]||''), q:String(a[1]||''), a_html:String(a[2]||'')}))};
+    DATA.stats = {dialogs:1, users:1, messages:sess.count};
+    DATA.sessions = [sess];
+    applyData(null);
+    $('#subtitle').textContent = 'Диалог открыт по ссылке — можно загрузить и свой CSV';
+    renderChat('shared');
+    if(!sharedOpened){ sharedOpened=true; toast('Открыт диалог, которым поделились по ссылке'); }
+  }catch(err){
+    toast('Не удалось открыть ссылку на диалог: '+err.message, false);
+  }
+}
+openSharedFromHash();
+window.addEventListener('hashchange', openSharedFromHash);
 
 /* drag & drop на всю страницу */
 let dragDepth=0;
